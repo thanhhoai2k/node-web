@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PLC Counter Realtime</title>
+  <!-- MQTT.js từ CDN (không cần install) -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 40px;
+      background: #f0f4f8;
+    }
+    h1 { color: #2c3e50; }
+    #counter {
+      font-size: 80px;
+      font-weight: bold;
+      color: #e74c3c;
+      margin: 30px 0;
+    }
+    button {
+      font-size: 24px;
+      padding: 15px 50px;
+      margin: 20px;
+      background: #27ae60;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button:hover { background: #219653; }
+    #status { font-size: 18px; color: #7f8c8d; }
+  </style>
+</head>
+<body>
+  <h1>Counter từ PLC FX3S (Realtime)</h1>
+  <div id="counter">0</div>
+  <button onclick="resetCounter()">RESET COUNTER</button>
+  <p id="status">Đang kết nối MQTT...</p>
+
+  <script>
+    // Cấu hình kết nối MQTT (EMQX của bạn)
+    const brokerUrl = 'wss://m22a7882.ala.eu-central-1.emqxsl.com:8084/mqtt';  // wss port 8084
+    const options = {
+      clientId: 'web_client_' + Math.random().toString(16).substr(2, 8),
+      username: 'admin',
+      password: 'admin',
+      clean: true,
+      reconnectPeriod: 2000,     // Tự reconnect nếu mất kết nối
+      connectTimeout: 5000,
+    };
+
+    const client = mqtt.connect(brokerUrl, options);
+
+    client.on('connect', () => {
+      console.log('Đã kết nối MQTT broker');
+      document.getElementById('status').innerText = 'Đã kết nối thành công!';
+      
+      // Subscribe topic counter
+      client.subscribe('counter/value', (err) => {
+        if (!err) {
+          console.log('Subscribed to counter/value');
+        }
+      });
+    });
+
+    client.on('message', (topic, message) => {
+      if (topic === 'counter/value') {
+        const count = message.toString();
+        document.getElementById('counter').innerText = count;
+        console.log(`Counter cập nhật: ${count}`);
+      }
+    });
+
+    client.on('error', (err) => {
+      console.error('MQTT error:', err);
+      document.getElementById('status').innerText = 'Lỗi kết nối: ' + err.message;
+    });
+
+    client.on('offline', () => {
+      document.getElementById('status').innerText = 'MQTT offline – đang reconnect...';
+    });
+
+    // Gửi lệnh reset
+    function resetCounter() {
+      if (client && client.connected) {
+        client.publish('counter/reset', '1');
+        console.log('Đã gửi lệnh RESET');
+        document.getElementById('status').innerText = 'Đã gửi RESET...';
+      } else {
+        alert('Chưa kết nối MQTT!');
+      }
+    }
+  </script>
+</body>
+</html>
